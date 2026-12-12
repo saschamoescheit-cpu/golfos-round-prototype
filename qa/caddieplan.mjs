@@ -19,7 +19,7 @@ p.on('pageerror', (e) => !/sw\.js|access control/.test(e.message) && errs.push(e
 const open = async () => {
   await p.goto(url);
   await p.locator('.tabbar button').first().waitFor({ timeout: 30000 });
-  await p.locator('.tabbar button').filter({ hasText: 'Üben' }).click();
+  await p.locator('.tabbar button').filter({ hasText: 'Mein Training' }).click();
   await p.locator('.tr-caddie').waitFor();
 };
 await p.goto(url);
@@ -35,7 +35,7 @@ const top = await p.evaluate(() => {
   const kinds = document.querySelector('main .chip-row');
   return !!c && !!kinds && c.getBoundingClientRect().top < kinds.getBoundingClientRect().top;
 });
-ok(top, 'the caddie at the top of Üben, before "Einzelne Einheit | Wochenplan"');
+ok(top, 'the caddie on Mein Training, before "Einzelne Einheit | Wochenplan"');
 await caddie.locator('.tr-caddie-ask input').fill('Ich habe jetzt 30 Minuten Zeit und will Putten Richtungskontrolle üben');
 await caddie.locator('.tr-caddie-ask input').press('Enter');
 await p.waitForTimeout(400);

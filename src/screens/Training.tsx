@@ -18,7 +18,8 @@ import { ShotGraphic } from '../training/ShotGraphics';
 import { LieChartView } from '../training/LieChart';
 import { GEAR, gearById, gearForDrill } from '../training/content/gear';
 import { PLANS } from '../training/content/plans';
-import { adviceFromRounds } from '../training/recommend';
+import { adviceFromRounds, type Advice } from '../training/recommend';
+import { SHOT_GROUPS, groupById, shotsOfGroup } from '../training/shotgroups';
 import { AREAS, areaOf, isReviewer, plansForYou } from '../training/areas';
 import { SketchThumb, SketchView } from '../training/Sketch';
 import { PausedIcon } from '../components/PausedIcon';
@@ -28,7 +29,7 @@ import { RULES_OF_GOLF } from '../data/rulesOfGolf';
 import { Metronome } from '../training/Metronome';
 import { FactChart } from '../training/FactChart';
 import { ReviewBar } from '../training/ReviewBar';
-import { search } from '../training/search';
+import { rank, type Hit, type HitKind } from '../training/search';
 import type { RoundsTarget } from '../training/content/rounds-links';
 import { drillKey, exportMarkdown, factKey, faultKey, gearKey, loadReview, nextOpenDrill, planKey, posKey, reviewItems, reviewOn, sectionKey, setReviewOn, shotKey, videoKey, type ReviewItem, type ReviewKind, type Verdict } from '../training/review';
 import { SessionPlay } from '../training/SessionPlay';
@@ -116,7 +117,11 @@ type View =
   | { name: 'builder'; plan: OwnPlan }
   | { name: 'search'; q: string }
   | { name: 'fault'; cat: CategoryId; index: number }
-  | { name: 'review' };
+  | { name: 'review' }
+  // Sascha 12.12.2026 (variant D): a weak spot of the rounds, a group of shots or lies, the shop without its tab
+  | { name: 'focus'; cat: CategoryId }
+  | { name: 'group'; id: string }
+  | { name: 'shop' };
 
 const ICONS = {
   learn: MENU_ICONS.rules,
@@ -276,7 +281,7 @@ export function TrainingApp(props: {
   const running = loadSessions().filter((s) => !s.finishedAt);
   // a session in play opens straight on its drill (like a round in play)
   // back from Mein Bag (opened over Training) the player is where they were
-  const [stack, setStack] = useState<View[]>(() => takeKeptStack() ?? [{ name: 'tab', tab: props.tab ?? 'learn' }, ...(running[0] && !props.tab ? [{ name: 'session', id: running[0].id } as View] : [])]);
+  const [stack, setStack] = useState<View[]>(() => takeKeptStack() ?? [{ name: 'tab', tab: props.tab ?? 'train' }, ...(running[0] && !props.tab ? [{ name: 'session', id: running[0].id } as View] : [])]);
   useEffect(() => {
     const k = keptStack;
     keptStack = null;
@@ -318,7 +323,7 @@ export function TrainingApp(props: {
   // the menu stays at the bottom on every page of the module (Sascha 16.10.2026) – only a session in play has its
   // drill bar there instead, like a round in play has the hole bar
   if (view.name === 'tab' || view.name === 'session') return page();
-  const root = stack[0].name === 'tab' ? stack[0].tab : 'learn';
+  const root = stack[0].name === 'tab' ? stack[0].tab : 'train';
   return (
     <div className="tr-with-menu">
       {page()}
@@ -353,9 +358,20 @@ export function TrainingApp(props: {
       case 'cart':
         return <CartView nav={nav} />;
       case 'checkout':
-        return <Checkout nav={nav} onOrdered={(order) => setStack([{ name: 'tab', tab: 'shop' }, { name: 'ordered', order }])} />;
+        return <Checkout nav={nav} onOrdered={(order) => setStack([{ name: 'tab', tab: 'learn' }, { name: 'shop' }, { name: 'ordered', order }])} />;
       case 'ordered':
         return <Ordered order={view.order} nav={nav} />;
+      case 'focus':
+        return <FocusView cat={view.cat} rounds={props.rounds} nav={nav} />;
+      case 'group':
+        return <GroupView id={view.id} nav={nav} />;
+      case 'shop':
+        return (
+          <main className="screen training">
+            <TopBar title={tr('Gear', 'Zubehör')} onBack={back} />
+            <ShopTab nav={nav} sub />
+          </main>
+        );
       case 'session': {
         const s = loadSessions().find((x) => x.id === view.id);
         if (!s) return <Tabs tab="train" nav={nav} rounds={props.rounds} profile={props.profile} onModules={props.onModules} />;
@@ -378,15 +394,16 @@ export function TrainingApp(props: {
   }
 }
 
+// two tasks, two tabs (Sascha 12.12.2026, variant D): "Mein Training" – what to practise, from the signed rounds;
+// "Wissen" – how a shot goes, the same for everyone. The shop has no tab of its own: the gear sits at the drill, the
+// whole range under Wissen › Zubehör.
 function TrainingMenu(props: { current: TrainingTab; onPick: (t: TrainingTab) => void; profileDot?: boolean }) {
-  const n = cartCount();
   return (
     <MenuBar
       items={[
+        { id: 'train' as TrainingTab, label: tr('My training', 'Mein Training'), icon: ICONS.train, dot: loadSessions().some((s) => !s.finishedAt) },
         { id: 'learn' as TrainingTab, label: tr('Library', 'Wissen'), icon: ICONS.learn },
-        { id: 'train' as TrainingTab, label: tr('Practice', 'Üben'), icon: ICONS.train, dot: loadSessions().some((s) => !s.finishedAt) },
         { id: 'log' as TrainingTab, label: tr('Progress', 'Verlauf'), icon: ICONS.log },
-        { id: 'shop' as TrainingTab, label: n ? `Shop (${n})` : 'Shop', icon: ICONS.shop },
         { id: 'profile' as TrainingTab, label: tr('Profile', 'Profil'), icon: MENU_ICONS.profile, dot: props.profileDot },
       ]}
       current={props.current}
@@ -437,7 +454,7 @@ function SearchField(props: { nav: Nav; initial?: string; onChange?: (q: string)
       <input
         className="input"
         type="search"
-        placeholder={tr('Search drills, faults, gear …', 'Übungen, Fehler, Zubehör suchen …')}
+        placeholder={tr('Shot, lie, fault or drill …', 'Schlag, Lage, Fehler oder Übung …')}
         aria-label={tr('Search', 'Suchen')}
         value={q}
         onChange={(e) => {
@@ -477,7 +494,7 @@ function FaultFinder(props: { nav: Nav }) {
   const shown = all ? list : [0, 1].flatMap((k) => top.map((id) => list.find((x) => x.c.id === id && x.index === k)).filter((x): x is (typeof list)[number] => !!x)).slice(0, 12);
   return (
     <section className="tr-block">
-      <Eyebrow>{tr('What is your problem?', 'Was ist dein Problem?')}</Eyebrow>
+      <Eyebrow>{tr('Something going wrong?', 'Etwas klappt nicht?')}</Eyebrow>
       <div className="chip-set">
         {shown.map(({ c, f, index }) => (
           <button key={`${c.id}-${index}`} type="button" className="chip" onClick={() => props.nav.push({ name: 'fault', cat: c.id, index })}>
@@ -934,65 +951,31 @@ function DrillMini(props: { d: Drill; nav: Nav }) {
 }
 
 function LearnTab(props: { nav: Nav; rounds: Round[] }) {
-  const favs = loadFavs().map(drillById).filter((d): d is Drill => !!d);
   const recent = loadRecent().map(drillById).filter((d): d is Drill => !!d).slice(0, 6);
-  const advice = useMemo(() => adviceFromRounds(props.rounds), [props.rounds]);
   return (
     <>
       <h1 className="tab-title">{tr('Library', 'Wissen')}</h1>
       <SearchField nav={props.nav} />
-      {/* for you (17.11.2026): the weak spots of the player's rounds, else the hint to sign them, and the drill of the day */}
-      <section className="tr-block tr-advice">
-        <Eyebrow>{tr('For you', 'Für dich')}</Eyebrow>
-        {advice.length === 0 && unsignedCount > 0 && (
-          <button type="button" className="list-item" onClick={() => props.nav.openRounds?.('rounds')} disabled={!props.nav.openRounds}>
-            <span className="grow">
-              <span className="title">{tr('Sign your finished rounds', 'Signiere deine beendeten Runden')}</span>
-              <span className="muted small">
-                {tr(
-                  `Scorecard → Sign. Only signed rounds count – then your weak spots become drills here (${unsignedCount} not signed yet).`,
-                  `Scorekarte → Signieren. Nur signierte Runden zählen – dann werden deine Schwächen hier zu Übungen (${unsignedCount} noch nicht signiert).`,
-                )}
-              </span>
-            </span>
-            <span aria-hidden="true">›</span>
-          </button>
-        )}
-        {advice.map((a) => {
-          const c = catById(a.cat);
-          if (!c) return null;
-          const fit = shotsForDrills(a.drills, 1)[0];
-          return (
-            <div key={a.cat} className="tr-advice-row">
-              <button type="button" className="list-item tr-advice-item" onClick={() => props.nav.push({ name: 'cat', id: a.cat })}>
-                <span className="tr-cat-icon">{CAT_ICON[a.cat]}</span>
-                <span className="grow">
-                  <span className="title">{t(c.name)}</span>
-                  <span className="muted small">{a.why}</span>
-                </span>
-                <span aria-hidden="true">›</span>
-              </button>
-              {fit && (
-                <button type="button" className="chip tr-chip-go tr-advice-shot" onClick={() => props.nav.push({ name: 'shot', id: fit.shot.id })}>
-                  {tr('Shot', 'Schlag')}: {t(fit.shot.name)} {TR_GLYPH.next()}
+      {/* by the question on the course (Sascha 12.12.2026, variant D): which shot, which lie – then what goes wrong */}
+      {(['shot', 'lie'] as const).map((kind) => (
+        <section key={kind} className="tr-block" aria-label={kind === 'shot' ? tr('Which shot?', 'Welcher Schlag?') : tr('Which lie?', 'Welche Lage?')}>
+          <Eyebrow>{kind === 'shot' ? tr('Which shot?', 'Welcher Schlag?') : tr('Which lie?', 'Welche Lage?')}</Eyebrow>
+          <div className="tr-cat-grid">
+            {SHOT_GROUPS.filter((g) => g.kind === kind).map((g) => {
+              const n = shotsOfGroup(g).length;
+              return (
+                <button key={g.id} type="button" className="tr-group" onClick={() => props.nav.push({ name: 'group', id: g.id })}>
+                  <span className="tr-cat-icon">{CAT_ICON[g.icon]}</span>
+                  <strong>{t(g.name)}</strong>
+                  <span className="muted small">{t(g.short)}</span>
+                  <span className="tr-count small">{tr(`${n} guides`, `${n} Anleitungen`)}</span>
                 </button>
-              )}
-            </div>
-          );
-        })}
-        <DrillOfTheDay nav={props.nav} prefer={advice.flatMap((a) => a.drills)} />
-      </section>
-      <FaultFinder nav={props.nav} />
-      {favs.length > 0 && (
-        <section className="tr-block">
-          <Eyebrow>{tr('Your favourites', 'Deine Favoriten')}</Eyebrow>
-          <div className="tr-hscroll">
-            {favs.map((d) => (
-              <DrillMini key={d.id} d={d} nav={props.nav} />
-            ))}
+              );
+            })}
           </div>
         </section>
-      )}
+      ))}
+      <FaultFinder nav={props.nav} />
       {recent.length > 0 && (
         <section className="tr-block">
           <Eyebrow>{tr('Recently opened', 'Zuletzt angesehen')}</Eyebrow>
@@ -1003,7 +986,7 @@ function LearnTab(props: { nav: Nav; rounds: Round[] }) {
           </div>
         </section>
       )}
-      {/* the topics by area (17.11.2026: "nach Bereichen") – short game, long game, swing, on the course, mind and body */}
+      {/* every topic by area (17.11.2026: "nach Bereichen") – the basics, the drills and the faults of each */}
       {AREAS.map((area) => (
         <section key={area.id} className="tr-block" aria-label={t(area.name)}>
           <Eyebrow>{t(area.name)}</Eyebrow>
@@ -1025,6 +1008,20 @@ function LearnTab(props: { nav: Nav; rounds: Round[] }) {
           </div>
         </section>
       ))}
+      {/* the gear has no tab of its own any more – it sits at each drill, the whole range here */}
+      <section className="tr-block">
+        <Eyebrow>{tr('Gear', 'Zubehör')}</Eyebrow>
+        <button type="button" className="list-item tr-shop-row" onClick={() => props.nav.push({ name: 'shop' })}>
+          <span className="tr-cat-icon small" aria-hidden="true">
+            {ICONS.shop}
+          </span>
+          <span className="grow">
+            <span className="title">{tr('Gear and cart', 'Zubehör und Warenkorb')}</span>
+            <span className="muted small">{cartCount() ? tr(`${GEAR.length} products · ${cartCount()} in the cart`, `${GEAR.length} Produkte · ${cartCount()} im Warenkorb`) : tr(`${GEAR.length} products`, `${GEAR.length} Produkte`)}</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
+      </section>
       {/* our golf pro's review – only on a device that opened the review link (#pruefen, 17.11.2026) */}
       {isReviewer() && (
         <button type="button" className="list-item tr-review-entry" onClick={() => props.nav.push({ name: 'review' })}>
@@ -1041,6 +1038,115 @@ function LearnTab(props: { nav: Nav; rounds: Round[] }) {
     </>
   );
 }
+
+/** A group of shots or lies from "Wissen" – its guides as a list. */
+function GroupView(props: { id: string; nav: Nav }) {
+  const g = groupById(props.id);
+  if (!g) return null;
+  const items = shotsOfGroup(g);
+  return (
+    <main className="screen training">
+      <TopBar title={t(g.name)} onBack={props.nav.back} />
+      <ShotLinks title={tr(`${items.length} guides`, `${items.length} Anleitungen`)} items={items} nav={props.nav} />
+    </main>
+  );
+}
+
+/** "Mein Training": what costs the player strokes – the weak spots of the signed rounds, else what to do for them. */
+function WeakSpots(props: { nav: Nav; advice: Advice[]; rounds: Round[] }) {
+  const done = props.rounds.filter((r) => r.finishedAt).length;
+  return (
+    <section className="tr-block tr-advice">
+      <Eyebrow aside={done && props.advice.length ? tr(`from ${done} rounds`, `aus ${done} Runden`) : undefined}>{tr('What costs you strokes', 'Was dich Schläge kostet')}</Eyebrow>
+      {props.advice.length === 0 && (
+        <button type="button" className="list-item" onClick={() => props.nav.openRounds?.('rounds')} disabled={!props.nav.openRounds}>
+          <span className="grow">
+            {unsignedCount > 0 ? (
+              <>
+                <span className="title">{tr('Sign your finished rounds', 'Signiere deine beendeten Runden')}</span>
+                <span className="muted small">
+                  {tr(
+                    `Scorecard → Sign. Only signed rounds count – then your weak spots become drills here (${unsignedCount} not signed yet).`,
+                    `Scorekarte → Signieren. Nur signierte Runden zählen – dann werden deine Schwächen hier zu Übungen (${unsignedCount} noch nicht signiert).`,
+                  )}
+                </span>
+              </>
+            ) : done ? (
+              <>
+                <span className="title">{tr('Nothing to read yet', 'Noch nichts abzulesen')}</span>
+                <span className="muted small">{tr('After a few more rounds this shows what costs you strokes – and the drills for it.', 'Nach ein paar Runden mehr steht hier, was dich Schläge kostet – und die Übungen dafür.')}</span>
+              </>
+            ) : (
+              <>
+                <span className="title">{tr('Play and sign rounds', 'Spiele und signiere Runden')}</span>
+                <span className="muted small">{tr('Then this shows what costs you strokes – and the drills for it.', 'Dann steht hier, was dich Schläge kostet – und die Übungen dafür.')}</span>
+              </>
+            )}
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
+      )}
+      {props.advice.map((a) => {
+        const c = catById(a.cat);
+        return c ? (
+          <button key={a.cat} type="button" className="list-item tr-advice-item" onClick={() => props.nav.push({ name: 'focus', cat: a.cat })}>
+            <span className="tr-cat-icon">{CAT_ICON[a.cat]}</span>
+            <span className="grow">
+              <span className="title">{t(c.name)}</span>
+              <span className="muted small">{a.why}</span>
+            </span>
+            <span aria-hidden="true">›</span>
+          </button>
+        ) : null;
+      })}
+    </section>
+  );
+}
+
+/** A weak spot: the number from the rounds, the drills for it, how the shot goes and the faults behind it. */
+function FocusView(props: { cat: CategoryId; rounds: Round[]; nav: Nav }) {
+  const advice = useMemo(() => adviceFromRounds(props.rounds), [props.rounds]);
+  const c = catById(props.cat);
+  if (!c) return null;
+  const a = advice.find((x) => x.cat === props.cat);
+  const drills = (a?.drills ?? drillsOf(c.id).slice(0, 3).map((d) => d.id)).map(drillById).filter((d): d is Drill => !!d);
+  const shots = shotsForDrills(drills.map((d) => d.id), 3);
+  return (
+    <main className="screen training">
+      <TopBar title={t(c.name)} onBack={props.nav.back} />
+      {a && (
+        <>
+          <span className="eyebrow">{tr('From your rounds', 'Aus deinen Runden')}</span>
+          <section className="card tr-section">
+            <p>{a.why}</p>
+          </section>
+        </>
+      )}
+      <Eyebrow>{tr('Drills for it', 'Übungen dafür')}</Eyebrow>
+      <DrillList drills={drills} nav={props.nav} />
+      {drills.length > 0 && (
+        <button type="button" className="btn-primary" onClick={() => props.nav.start(newSession(t(c.name), drills.map((d) => ({ drill: d.id, minutes: Math.min(12, d.minutes) }))))}>
+          {tr('Practise these drills now', 'Diese Übungen jetzt üben')}
+        </button>
+      )}
+      <ShotLinks title={tr('How the shot goes', 'So geht der Schlag')} items={shots} nav={props.nav} />
+      {(c.faults?.length ?? 0) > 0 && (
+        <section className="tr-block">
+          <Eyebrow>{tr('Common faults', 'Typische Fehler')}</Eyebrow>
+          <div className="chip-set">
+            {c.faults!.map((f, index) => (
+              <button key={index} type="button" className="chip" onClick={() => props.nav.push({ name: 'fault', cat: c.id, index })}>
+                {t(f.name)}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      <TopicRow id={c.id} nav={props.nav} />
+    </main>
+  );
+}
+
 
 /** the pause mark of a paused session – the shared green circle with two bars, as in the rounds list */
 function PausedMark() {
@@ -1332,6 +1438,7 @@ function TrainTab(props: { nav: Nav; rounds: Round[] }) {
   const plans = PLANS.filter((p) => !p.week && planItems(p).length);
   const forYou = plansForYou(plans, advice, playerHcp());
   const favs = loadFavs().filter((id) => drillById(id));
+  const favDrills = favs.map(drillById).filter((d): d is Drill => !!d);
   const weeks = PLANS.filter((p) => p.week);
   const planRow = (p: Plan) => (
     <li key={p.id}>
@@ -1349,7 +1456,7 @@ function TrainTab(props: { nav: Nav; rounds: Round[] }) {
   );
   return (
     <>
-      <h1 className="tab-title">{tr('Practice', 'Üben')}</h1>
+      <h1 className="tab-title">{tr('My training', 'Mein Training')}</h1>
       {running.map((s) => (
         // a paused session like a paused round (Rounds 17.10.2026): the same row as the finished ones, a pause mark at the name,
         // the whole row opens it – no "Weiter ›" text link
@@ -1367,6 +1474,37 @@ function TrainTab(props: { nav: Nav; rounds: Round[] }) {
           <span aria-hidden="true">›</span>
         </button>
       ))}
+      {/* task 1 of Training (Sascha 12.12.2026, variant D): what costs strokes, from the signed rounds – a tap opens the
+          weak spot with its drills, the shot and the faults */}
+      <WeakSpots nav={props.nav} advice={advice} rounds={props.rounds} />
+      {fromRounds.length > 0 ? (
+        <section className="tr-block">
+          <Eyebrow aside={`${fromRounds.reduce((s, i) => s + i.minutes, 0)} min`}>{tr('Your session for today', 'Deine Einheit für heute')}</Eyebrow>
+          <section className="card play-card">
+            <strong className="play-course">{tr('Your plan from your rounds', 'Dein Plan aus deinen Runden')}</strong>
+            <span className="muted small">
+              {advice.map((a) => t(catById(a.cat)?.name)).join(' · ')} – {fromRounds.length} {tr('drills', 'Übungen')}
+            </span>
+            <button type="button" className="btn-primary" onClick={() => props.nav.start(newSession(tr('Plan from my rounds', 'Plan aus meinen Runden'), fromRounds, 'rounds'))}>
+              {tr('Start plan', 'Plan starten')}
+            </button>
+          </section>
+        </section>
+      ) : (
+        <section className="tr-block">
+          <DrillOfTheDay nav={props.nav} prefer={[]} />
+        </section>
+      )}
+      {favDrills.length > 0 && (
+        <section className="tr-block">
+          <Eyebrow>{tr('Your favourites', 'Deine Favoriten')}</Eyebrow>
+          <div className="tr-hscroll">
+            {favDrills.map((d) => (
+              <DrillMini key={d.id} d={d} nav={props.nav} />
+            ))}
+          </div>
+        </section>
+      )}
       <CaddiePlanner nav={props.nav} rounds={props.rounds} />
       <div className="chip-row" role="group" aria-label={tr('Kind of plan', 'Art des Plans')}>
         <button type="button" className={`chip${kind === 'single' ? ' on' : ''}`} aria-pressed={kind === 'single'} onClick={() => setKind('single')}>
@@ -1380,18 +1518,7 @@ function TrainTab(props: { nav: Nav; rounds: Round[] }) {
         <>
           {/* for you: the plan from the player's rounds and two or three ready-made plans for the weak spots and the level */}
           <section className="tr-block">
-            <Eyebrow>{tr('For you', 'Für dich')}</Eyebrow>
-            {fromRounds.length > 0 && (
-              <section className="card play-card">
-                <strong className="play-course">{tr('Your plan from your rounds', 'Dein Plan aus deinen Runden')}</strong>
-                <span className="muted small">
-                  {advice.map((a) => t(catById(a.cat)?.name)).join(' · ')} – {fromRounds.length} {tr('drills', 'Übungen')}, {fromRounds.reduce((s, i) => s + i.minutes, 0)} min
-                </span>
-                <button type="button" className="btn-primary" onClick={() => props.nav.start(newSession(tr('Plan from my rounds', 'Plan aus meinen Runden'), fromRounds, 'rounds'))}>
-                  {tr('Start plan', 'Plan starten')}
-                </button>
-              </section>
-            )}
+            <Eyebrow>{tr('Plans for you', 'Pläne für dich')}</Eyebrow>
             <ul className="list">{forYou.map(planRow)}</ul>
             {favs.length >= 2 && (
               <button type="button" className="btn-secondary" onClick={() => props.nav.start(newSession(tr('My favourites', 'Meine Favoriten'), favs.slice(0, 8).map((id) => ({ drill: id, minutes: drillById(id)!.minutes }))))}>
@@ -2879,54 +3006,132 @@ function Builder(props: { plan: OwnPlan; nav: Nav }) {
 // ---------- search ----------
 
 
+// the search (Sascha 12.12.2026, "Neue Suche: Passt"): one list, the best first, typos forgiven; filters by kind and,
+// for drills, by place
+const HIT_KINDS: { kind: HitKind; name: () => string }[] = [
+  { kind: 'shot', name: () => tr('Guides', 'Anleitungen') },
+  { kind: 'drill', name: () => tr('Drills', 'Übungen') },
+  { kind: 'fault', name: () => tr('Faults', 'Fehler') },
+  { kind: 'topic', name: () => tr('Topics', 'Themen') },
+  { kind: 'gear', name: () => tr('Gear', 'Zubehör') },
+];
+const HIT_NAME: Record<HitKind, () => string> = {
+  shot: () => tr('Guide', 'Anleitung'),
+  drill: () => tr('Drill', 'Übung'),
+  fault: () => tr('Fault', 'Fehler'),
+  topic: () => tr('Topic', 'Thema'),
+  gear: () => tr('Gear', 'Zubehör'),
+};
+
+function HitRow(props: { h: Hit; nav: Nav }) {
+  const { h, nav } = props;
+  let pic: ReactNode = null;
+  let title = '';
+  let sub = '';
+  let open: View | null = null;
+  if (h.kind === 'shot' && h.shot && h.c) {
+    pic = h.shot.setup.sketch ? <SketchThumb sketch={h.shot.setup.sketch} /> : <span className="tr-cat-icon small">{CAT_ICON[h.c.id]}</span>;
+    title = t(h.shot.name);
+    sub = t(h.shot.short);
+    open = { name: 'shot', id: h.shot.id };
+  } else if (h.kind === 'drill' && h.drill) {
+    pic = <SketchThumb sketch={h.drill.sketch} fallback={CAT_ICON[h.drill.cat]} />;
+    title = t(h.drill.name);
+    sub = `${h.drill.minutes} min · ${placeName(h.drill.place)} · ${levelName(h.drill.level)}`;
+    open = { name: 'drill', id: h.drill.id };
+  } else if (h.kind === 'fault' && h.fault && h.c) {
+    pic = <span className="tr-cat-icon small">{CAT_ICON[h.c.id]}</span>;
+    title = t(h.fault.f.name);
+    sub = t(h.fault.f.fix);
+    open = { name: 'fault', cat: h.c.id, index: h.fault.index };
+  } else if (h.kind === 'topic' && h.c) {
+    pic = <span className="tr-cat-icon small">{CAT_ICON[h.c.id]}</span>;
+    title = t(h.c.name);
+    sub = t(h.c.short);
+    open = { name: 'cat', id: h.c.id };
+  } else if (h.kind === 'gear' && h.gear) {
+    pic = <span className="tr-cat-icon small" aria-hidden="true">{ICONS.shop}</span>;
+    title = typeof h.gear.name === 'string' ? h.gear.name : t(h.gear.name);
+    sub = t(h.gear.what);
+    open = { name: 'gear', id: h.gear.id };
+  }
+  if (!open) return null;
+  const to = open;
+  return (
+    <li>
+      <button type="button" className="list-item" onClick={() => nav.push(to)}>
+        {pic}
+        <span className="grow">
+          <span className="eyebrow">{HIT_NAME[h.kind]()}</span>
+          <span className="title">{title}</span>
+          <span className="muted small tr-two-lines">{sub}</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+    </li>
+  );
+}
+
 function SearchView(props: { q: string; nav: Nav }) {
   const [q, setQ] = useState(props.q);
-  const { cats, faults, drills, gear, shots } = useMemo(() => search(q), [q]);
+  const [kind, setKind] = useState<HitKind | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [more, setMore] = useState(false);
+  const hits = useMemo(() => rank(q), [q]);
+  const counts = new Map<HitKind, number>();
+  for (const h of hits) counts.set(h.kind, (counts.get(h.kind) ?? 0) + 1);
+  const k = kind && counts.get(kind) ? kind : null;
+  const ofKind = hits.filter((h) => !k || h.kind === k);
+  const places = k === 'drill' ? [...new Set(ofKind.map((h) => h.drill!.place))] : [];
+  const p = place && places.includes(place) ? place : null;
+  const list = ofKind.filter((h) => !p || h.drill?.place === p);
+  const shown = more ? list : list.slice(0, 25);
   return (
     <main className="screen training">
       <TopBar title={tr('Search', 'Suche')} onBack={props.nav.back} />
-      <input className="input" type="search" autoFocus aria-label={tr('Search', 'Suchen')} value={q} onChange={(e) => setQ(e.target.value)} />
-      {cats.length > 0 && (
-        <div className="chip-set">
-          {cats.map((c) => (
-            <button key={c.id} type="button" className="chip tr-chip-go" onClick={() => props.nav.push({ name: 'cat', id: c.id })}>
-              {t(c.name)} {TR_GLYPH.next()}
+      <input
+        className="input"
+        type="search"
+        autoFocus
+        aria-label={tr('Search', 'Suchen')}
+        placeholder={tr('Shot, lie, fault or drill …', 'Schlag, Lage, Fehler oder Übung …')}
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setMore(false);
+        }}
+      />
+      {hits.length > 0 && (
+        <div className="chip-set tr-search-kinds" role="group" aria-label={tr('Show', 'Zeigen')}>
+          <button type="button" className={`chip${k == null ? ' on' : ''}`} aria-pressed={k == null} onClick={() => setKind(null)}>
+            {tr(`All ${hits.length}`, `Alle ${hits.length}`)}
+          </button>
+          {HIT_KINDS.filter((x) => counts.get(x.kind)).map((x) => (
+            <button key={x.kind} type="button" className={`chip${k === x.kind ? ' on' : ''}`} aria-pressed={k === x.kind} onClick={() => setKind(k === x.kind ? null : x.kind)}>
+              {x.name()} {counts.get(x.kind)}
             </button>
           ))}
         </div>
       )}
-      {shots.length > 0 && <ShotLinks title={tr(`Shots (${shots.length})`, `Schläge (${shots.length})`)} items={shots.map(({ c, s }) => ({ cat: c, shot: s }))} nav={props.nav} />}
-      {faults.length > 0 && (
-        <section className="tr-block">
-          <Eyebrow>{tr('Faults', 'Fehler')}</Eyebrow>
-          <ul className="list">
-            {faults.map(({ c, f, index }, i) => (
-              <li key={i}>
-                <button type="button" className="list-item" onClick={() => props.nav.push({ name: 'fault', cat: c.id, index })}>
-                  <span className="tr-cat-icon small">{CAT_ICON[c.id]}</span>
-                  <span className="grow">
-                    <span className="title">{t(f.name)}</span>
-                    <span className="muted small tr-two-lines">{t(f.fix)}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {places.length > 1 && (
+        <div className="chip-set" role="group" aria-label={tr('Where', 'Wo')}>
+          {places.map((x) => (
+            <button key={x} type="button" className={`chip${p === x ? ' on' : ''}`} aria-pressed={p === x} onClick={() => setPlace(p === x ? null : x)}>
+              {placeName(x)}
+            </button>
+          ))}
+        </div>
       )}
-      <section className="tr-block">
-        <Eyebrow>{tr(`Drills (${drills.length})`, `Übungen (${drills.length})`)}</Eyebrow>
-        <DrillList drills={drills} nav={props.nav} />
-      </section>
-      {gear.length > 0 && (
-        <section className="tr-block">
-          <Eyebrow>{tr('Gear', 'Zubehör')}</Eyebrow>
-          <div className="tr-hscroll">
-            {gear.map((g) => (
-              <GearTile key={g.id} g={g} nav={props.nav} />
-            ))}
-          </div>
-        </section>
+      {q.trim() && hits.length === 0 && <p className="muted">{tr('Nothing found – try another word, e.g. "slice" or "bunker".', 'Nichts gefunden – versuch ein anderes Wort, z. B. „Slice“ oder „Bunker“.')}</p>}
+      <ul className="list tr-hits">
+        {shown.map((h) => (
+          <HitRow key={h.key} h={h} nav={props.nav} />
+        ))}
+      </ul>
+      {!more && list.length > shown.length && (
+        <button type="button" className="btn-secondary" onClick={() => setMore(true)}>
+          {tr(`Show all ${list.length}`, `Alle ${list.length} zeigen`)}
+        </button>
       )}
     </main>
   );
@@ -3000,7 +3205,7 @@ function CartChip(props: { id: string; inCart: boolean }) {
   );
 }
 
-function ShopTab(props: { nav: Nav }) {
+function ShopTab(props: { nav: Nav; sub?: boolean }) {
   useTrainingTick();
   const [kind, setKind] = useState<GearKind | null>(null);
   const kinds = [...new Set(GEAR.map((g) => g.kind))];
@@ -3009,8 +3214,8 @@ function ShopTab(props: { nav: Nav }) {
   const n = cartCount();
   return (
     <>
-      <div className="row">
-        <h1 className="tab-title">Shop</h1>
+      <div className={props.sub ? "row tr-row-end" : "row"}>
+        {!props.sub && <h1 className="tab-title">Shop</h1>}
         <button type="button" className="tr-cart-btn" onClick={() => props.nav.push({ name: 'cart' })} aria-label={tr(`Cart, ${n} items`, `Warenkorb, ${n} Artikel`)}>
           {ICONS.shop}
           {n > 0 && <span className="count-badge">{n}</span>}
@@ -3240,7 +3445,7 @@ function Checkout(props: { nav: Nav; onOrdered: (o: Order) => void }) {
 function Ordered(props: { order: Order; nav: Nav }) {
   return (
     <main className="screen training">
-      <TopBar title={tr('Thank you!', 'Danke!')} onBack={() => props.nav.toTab('shop')} />
+      <TopBar title={tr('Thank you!', 'Danke!')} onBack={props.nav.back} />
       <section className="card tr-section tr-ordered">
         <span className="tr-big-check" aria-hidden="true">
           {TR_GLYPH.tick()}
@@ -3258,7 +3463,7 @@ function Ordered(props: { order: Order; nav: Nav }) {
         </ul>
         <strong>{euro(props.order.total)}</strong>
       </section>
-      <button type="button" className="btn-primary" onClick={() => props.nav.toTab('shop')}>
+      <button type="button" className="btn-primary" onClick={props.nav.back}>
         {tr('Back to the shop', 'Zurück zum Shop')}
       </button>
     </main>

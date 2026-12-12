@@ -1027,6 +1027,52 @@ export const HIGHLOW_SHOTS: TopicShot[] = [
     drills: ['knockdown-wind', 'punch-gap', 'wind-trajectories', 'elevator'],
     videos: ['JCYbFBgfosI'],
   },
+  // the stinger (Sascha 12.12.2026: "wie spiele ich einen Stinger?" – the search found nothing): the knockdown's set-up
+  // with a full turn and a low, short finish, off the tee or the fairway with a long club
+  {
+    id: 'shot-stinger',
+    name: L('The stinger', 'Der Stinger'),
+    short: L('Low and long off the tee or the fairway: the ball stays under the wind and runs out.', 'Flach und lang vom Abschlag oder Fairway: Der Ball bleibt unter dem Wind und rollt weit.'),
+    setup: {
+      rows: [
+        { k: 'club', v: L('A 3- or 4-iron, a hybrid or a 3-wood – start with the iron', 'Eisen 3 oder 4, Hybrid oder Holz 3 – mit dem Eisen anfangen') },
+        { k: 'ball', v: L('One ball back of centre', 'Eine Ballbreite hinter der Mitte') },
+        { k: 'weight', v: L('About 60 % forward – and it stays there', 'Etwa 60 % vorn – und es bleibt dort') },
+        { k: 'grip', v: L('2–3 cm down, hands ahead of the ball', '2–3 cm kürzer, Hände vor dem Ball') },
+        { k: 'face', v: L('Square to the target', 'Gerade zum Ziel') },
+      ],
+      sketch: S(4, 2.6, [
+        ground(4),
+        fig(1.9, 'front', { shift: 0.05 }),
+        ball(1.76),
+        co('trailAnkle', L('ball back', 'Ball zurück'), [0.7, 0.8]),
+        co('hands', L('hands ahead, grip down', 'Hände vorn, kürzer greifen'), [3.1, 1.3]),
+        co('pelvis', L('weight forward', 'Gewicht vorn'), [3.1, 1.9]),
+      ], L('Face-on, target to the right.', 'Von vorn, Ziel rechts.')),
+    },
+    move: {
+      sketch: FIGURE_SKETCHES['punch-gap'],
+      text: [
+        L(
+          'A full turn back, then the body keeps turning through the ball while the hands stay ahead of the clubhead – the shaft leans to the target at impact.',
+          'Voll aufdrehen, dann dreht der Körper durch den Ball weiter, während die Hände vor dem Schlägerkopf bleiben – im Treffmoment lehnt der Schaft zum Ziel.',
+        ),
+        L(
+          'The finish is short and low: hands at about hip height, the club pointing at the target. Your normal tempo – hitting harder only adds spin and the ball climbs.',
+          'Das Finish ist kurz und tief: Hände etwa auf Hüfthöhe, der Schläger zeigt zum Ziel. Dein normales Tempo – härter schlagen bringt nur Spin, und der Ball steigt.',
+        ),
+      ],
+    },
+    watch: {
+      points: [
+        L('The face must not close – a closed face turns the stinger into a low hook.', 'Die Schlagfläche darf nicht zugehen – sonst wird aus dem Stinger ein flacher Hook.'),
+        L('Less carry, much more roll: pick a landing spot well short of the target.', 'Weniger Flug, viel mehr Rollen: den Landepunkt deutlich vor dem Ziel wählen.'),
+        L('Learn it with a 5-iron first, then take longer clubs.', 'Zuerst mit dem Eisen 5 lernen, dann zu längeren Schlägern wechseln.'),
+      ],
+      sketch: S(6, 2.0, [ground(6), ...landRoll(6, 0.5, 3.4, 5.6, 0.45, flat, [L('low', 'flach'), L('runs out', 'rollt weit')])], L('Low, under the wind, long roll.', 'Flach, unter dem Wind, langes Rollen.')),
+    },
+    drills: ['knockdown-wind', 'punch-gap', 'wind-trajectories'],
+  },
 ];
 
 // ---------- low point ----------

@@ -68,18 +68,35 @@ await p.waitForTimeout(800);
 ok((await p.locator('.module-card').count()) === 5, 'five modules on the start page (Tournaments since 03.11.2026)');
 await p.locator('.module-card').filter({ hasText: 'Training' }).click();
 await p.waitForTimeout(800);
-await p.getByRole('heading', { name: 'Wissen' }).waitFor({ timeout: 20000 }).catch(() => {});
-ok(await p.getByRole('heading', { name: 'Wissen' }).isVisible(), 'Training opens on the library');
+// two tasks, two tabs (Sascha 12.12.2026, variant D): Training opens on "Mein Training", the library is "Wissen"
+await p.getByRole('heading', { name: 'Mein Training' }).waitFor({ timeout: 20000 }).catch(() => {});
+ok(await p.getByRole('heading', { name: 'Mein Training' }).isVisible(), 'Training opens on "Mein Training"');
 const tabs = await p.locator('.tabbar button').allInnerTexts();
-ok(tabs.join('|') === 'Wissen|Üben|Verlauf|Shop|Profil', `menu: ${tabs.join(' · ')}`);
-ok(await p.locator('.tr-today').isVisible(), 'drill of the day');
+ok(tabs.map((x) => x.trim()).join('|') === 'Mein Training|Wissen|Verlauf|Profil', `menu: ${tabs.join(' · ')} – no Üben, no Shop`);
+ok(await eyebrow('Was dich Schläge kostet').isVisible() && (await p.getByText('Spiele und signiere Runden').count()) === 1, 'no rounds yet: "Was dich Schläge kostet" says to play and sign rounds');
+ok(await p.locator('.tr-today').isVisible(), 'drill of the day (no plan from the rounds yet)');
 ok((await p.getByText('So funktioniert').count()) === 0, 'no intro card (Sascha 16.10.2026)');
+await tab('Wissen');
+await p.getByRole('heading', { name: 'Wissen' }).waitFor({ timeout: 10000 }).catch(() => {});
+ok((await eyebrow('Welcher Schlag\\?').count()) === 1 && (await eyebrow('Welche Lage\\?').count()) === 1 && (await p.locator('.tr-group').count()) >= 10, 'Wissen: "Welcher Schlag?" and "Welche Lage?" as tiles');
+ok((await eyebrow('Für dich').count()) === 0 && (await eyebrow('Etwas klappt nicht\\?').count()) === 1, 'Wissen: no "Für dich" (that is Mein Training now), "Etwas klappt nicht?" with the faults');
 const cats = await p.locator('.tr-cat').count();
 ok(cats >= 17, `${cats} topics`);
+// a group: its guides – the stinger (12.12.2026: the search found nothing) among the heights
+await p.locator('.tr-group').filter({ hasText: 'Stinger' }).click();
+await p.waitForTimeout(300);
+ok((await p.locator('.topbar h1').innerText()).includes('Stinger') && (await p.locator('.tr-shot-links .list-item').filter({ hasText: 'Der Stinger' }).count()) === 1, 'group "Hoch, flach, Stinger": the stinger is there');
+await p.locator('.tr-shot-links .list-item').filter({ hasText: 'Der Stinger' }).click();
+await p.waitForTimeout(300);
+ok((await p.locator('.topbar h1').innerText()) === 'Der Stinger' && (await viewNow()) === 'Ansprache' && (await p.locator('.tr-shot-rows dt').count()) >= 4, 'the stinger: Ansprache with its rows');
+await back();
+await back();
 await p.reload();
 // (the app needs about a second to boot after a reload in the dev server – wait for the heading, not a fixed time)
+await p.locator('.tabbar').first().waitFor({ timeout: 10000 }).catch(() => {});
+ok((await p.getByRole('heading', { name: /^(Mein Training|Wissen)$/ }).count()) === 1, 'a reload stays in Training');
+await tab('Wissen');
 await p.getByRole('heading', { name: 'Wissen' }).waitFor({ timeout: 10000 }).catch(() => {});
-ok(await p.getByRole('heading', { name: 'Wissen' }).isVisible(), 'a reload stays in Training');
 
 // category and drill
 await p.locator('.tr-cat').filter({ hasText: 'Chippen' }).first().click();
@@ -196,7 +213,12 @@ ok((await viewNow()) === 'Zubehör', 'back from the gear page: the same part of 
 await back();
 await back();
 await p.waitForTimeout(300);
-ok(await eyebrow('Deine Favoriten').isVisible(), 'favourite on the library page');
+// the favourites are drills to practise – on Mein Training since 12.12.2026
+await tab('Mein Training');
+await p.waitForTimeout(300);
+ok(await eyebrow('Deine Favoriten').isVisible(), 'favourite on Mein Training');
+await tab('Wissen');
+await p.waitForTimeout(300);
 ok((await block('Zuletzt angesehen').locator('.tr-mini').first().innerText()).includes('Landering'), 'library: the drill opened last is offered again');
 
 // fault finder
@@ -207,7 +229,7 @@ await back();
 // the built-in metronome on a distance drill (Sascha 16.10.2026)
 await p.locator('.tr-search input').fill('Leiter-Übung');
 await p.locator('.tr-search input').press('Enter');
-await p.locator('.tr-drill-row .list-item').filter({ hasText: 'Leiter-Übung' }).first().click();
+await p.locator('.tr-hits .list-item').filter({ hasText: 'Leiter-Übung' }).first().click();
 await p.waitForTimeout(300);
 ok(await p.locator('.tr-metronome').isVisible(), 'the ladder drill has the metronome');
 await p.locator('.tr-metronome').getByRole('button', { name: '+' }).click().catch(() => {});
@@ -227,7 +249,7 @@ await back();
 // the full swing gets the tempo trainer 3 : 1 (Tour Tempo) – on the feet-together swing since Chris took out the 3:1 drill (16.11.2026)
 await p.locator('.tr-search input').fill('geschlossenen Füßen');
 await p.locator('.tr-search input').press('Enter');
-await p.locator('.tr-drill-row .list-item').filter({ hasText: 'Schwung mit geschlossenen Füßen' }).first().click();
+await p.locator('.tr-hits .list-item').filter({ hasText: 'Schwung mit geschlossenen Füßen' }).first().click();
 await p.waitForTimeout(300);
 ok((await p.locator('.tr-metronome').innerText()).toLowerCase().includes('schwung-tempo 3 : 1') && (await p.locator('.tr-metro-lights i').count()) === 3, 'swing drill: tempo trainer 3 : 1 with three sounds');
 await p.locator('.tr-metronome .chip').filter({ hasText: '21/7' }).click();
@@ -239,11 +261,18 @@ await back();
 await p.locator('.tr-search input').fill('Tiger');
 await p.locator('.tr-search input').press('Enter');
 await p.waitForTimeout(300);
-ok((await p.locator('.tr-drill-row').filter({ hasText: 'Tiger' }).count()) >= 1, 'search finds the Tiger drill');
+ok((await p.locator('.tr-hits .list-item').first().innerText()).includes('Tiger-Woods-Tor'), 'search finds the Tiger drill – first, before "hastiger"');
+ok((await p.locator('.tr-search-kinds .chip').first().innerText()).startsWith('Alle'), 'search: the chips by kind');
+await p.locator('main input[type="search"]').fill('Slise');
+await p.waitForTimeout(300);
+ok(/Slice/.test(await p.locator('.tr-hits .list-item').first().innerText()), 'search forgives a typo: "Slise" finds the slice');
+await p.locator('main input[type="search"]').fill('Stinger');
+await p.waitForTimeout(300);
+ok(/Anleitung[\s\S]*Der Stinger/i.test(await p.locator('.tr-hits .list-item').first().innerText()), 'search: "Stinger" – the guide first');
 await back();
 
 // plan → session
-await tab('Üben');
+await tab('Mein Training');
 await p.waitForTimeout(300);
 ok((await p.locator('.tr-block .list-item').count()) >= 10, 'ready-made plans listed');
 await p.locator('.list-item').filter({ hasText: 'Putten 30 Min: Startlinie' }).click();
@@ -298,7 +327,7 @@ await p.waitForTimeout(200);
 ok(await p.getByText('Einheit gelöscht').isVisible(), 'undo toast after deleting');
 await p.getByRole('button', { name: 'Rückgängig' }).click();
 await p.waitForTimeout(300);
-await tab('Üben');
+await tab('Mein Training');
 await tab('Verlauf');
 ok((await sessionsBlock().locator('.list-item').count()) === 1, 'session restored by undo');
 // the tiles as on Rounds/Games (Sascha 02.11.2026): a mark on each, one filter at a time, "deleted" always there
@@ -314,7 +343,7 @@ ok((await sessionsBlock().isVisible()) && (await eyebrow('Deine Übungen').isVis
 await sessionsBlock().locator('.list-item').first().click();
 await p.getByRole('button', { name: 'Einheit löschen' }).click();
 await p.waitForTimeout(200);
-await tab('Üben');
+await tab('Mein Training');
 await tab('Verlauf');
 await tile('gelöscht').click();
 ok((await p.locator('.bin-title', { hasText: 'Gelöschte Einheiten' }).isVisible()) && !(await eyebrow('Deine Übungen').isVisible()), 'tile "deleted" shows only the bin');
@@ -327,17 +356,17 @@ ok((await sessionsBlock().locator('.list-item').count()) === 1 && (await eyebrow
 await tab('Wissen');
 await p.locator('.tr-search input').fill('Tiger');
 await p.locator('.tr-search input').press('Enter');
-await p.locator('.tr-drill-row .list-item').filter({ hasText: 'Tiger' }).first().click();
+await p.locator('.tr-hits .list-item').filter({ hasText: 'Tiger' }).first().click();
 await p.locator('.tr-fav').click();
 // one usability (Sascha 03.11.2026): the TopBar keeps no tool but the pen, the drill's actions are one bar
 { const acts = (await p.locator('.sc-actions:visible .sc-action').allTextContents()).map((x) => x.trim()).join('|'); const tools = await p.locator('.topbar:visible .icon-btn').count(); ok(tools === 1 && acts === 'Favorit|Zur Einheit', `drill page: no tool in the TopBar but back, actions bar Favorit · Zur Einheit (${tools} · ${acts})`); }
 await p.getByRole('button', { name: 'Zu meiner eigenen Einheit hinzufügen' }).click();
 ok((await p.locator('.tr-own-list li').count()) === 1, 'drill page adds the drill to an own session');
-await tab('Üben');
+await tab('Mein Training');
 ok(await p.getByRole('button', { name: /Favoriten üben/ }).isVisible(), 'favourites can be practised as a session');
 
 // own plan
-await tab('Üben');
+await tab('Mein Training');
 // something new: the round green "+" bottom right (tr7), the drills ticked (tr5)
 ok((await p.getByRole('button', { name: /Eigene Einheit zusammenstellen/ }).count()) === 0, 'no text button "+ Eigene Einheit zusammenstellen"');
 await p.locator('.fab-plus').click();
@@ -360,9 +389,11 @@ await back();
 await p.waitForTimeout(200);
 ok(/Mein Plan B/.test(await block('Meine Pläne').innerText()), 'own plan changed: the new name kept without a save button');
 
-// shop
-await tab('Shop');
+// shop: no tab of its own since 12.12.2026 – Wissen › Zubehör
+await tab('Wissen');
+await p.locator('.tr-shop-row').click();
 await p.waitForTimeout(800);
+ok((await p.locator('.topbar h1').innerText()) === 'Zubehör', 'Wissen › Zubehör opens the shop');
 const products = await p.locator('.tr-product').count();
 ok(products >= 40, `${products} products`);
 await p.getByRole('button', { name: 'Preis', exact: true }).click();
@@ -379,7 +410,7 @@ await p.getByRole('button', { name: 'Jetzt bestellen (simuliert)' }).click();
 await p.waitForTimeout(300);
 ok(await p.getByText('Bestellung aufgenommen – nur im Prototyp').isVisible(), 'order is only simulated');
 await p.getByRole('button', { name: 'Zurück zum Shop' }).click();
-ok((await p.locator('.tabbar button').filter({ hasText: 'Shop' }).innerText()) === 'Shop', 'cart is empty after the order');
+ok((await p.locator('.tr-cart-btn .count-badge').count()) === 0, 'cart is empty after the order');
 await p.waitForTimeout(1500);
 const imgs = await p.locator('img.tr-gear-img').count();
 ok(imgs >= 30, `${imgs} manufacturer pictures loaded`);
@@ -388,7 +419,7 @@ ok(imgs >= 30, `${imgs} manufacturer pictures loaded`);
 await tab('Wissen');
 await p.locator('.tr-search input').fill('Gapping');
 await p.locator('.tr-search input').press('Enter');
-await p.locator('.tr-drill-row .list-item').first().click();
+await p.locator('.tr-hits .list-item').filter({ hasText: 'Übung' }).first().click();
 await p.waitForTimeout(300);
 await p.locator('.tr-rounds-links .list-item').filter({ hasText: 'Mein Bag' }).click();
 await p.waitForTimeout(500);
@@ -401,7 +432,7 @@ await back();
 
 // review mode for the golf pro (Sascha 16.10.2026) – only on a device that opened the review link (17.11.2026)
 await p.evaluate(() => localStorage.setItem('golfos.training.reviewer.v1', '1'));
-await tab('Üben');
+await tab('Mein Training');
 await tab('Wissen');
 await p.locator('.tr-review-entry').click();
 ok((await p.locator('.tr-reviewbar').count()) === 0, 'no review bars while the review mode is off');

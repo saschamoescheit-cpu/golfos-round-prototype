@@ -45,6 +45,8 @@ await p.evaluate(() => {
 await p.reload();
 await p.waitForTimeout(800);
 await p.locator('.module-card').filter({ hasText: 'Training' }).click();
+// Training opens on "Mein Training" since 12.12.2026 – the topics are under "Wissen"
+await p.locator('.tabbar button').filter({ hasText: 'Wissen' }).first().click({ timeout: 20000 });
 await p.getByRole('heading', { name: 'Wissen' }).waitFor({ timeout: 20000 }).catch(() => {});
 await p.locator('.tr-cat').filter({ hasText: 'Chippen' }).first().click();
 await p.waitForTimeout(400);
@@ -135,7 +137,7 @@ const TOPICS = [
   ['Bunker', 6],
   ['Hanglagen', 4],
   ['Schwierige Lagen', 5],
-  ['Hoch & flach', 2],
+  ['Hoch & flach', 3], // + the stinger (Sascha 12.12.2026)
   ['Low Point', 4],
   ['Putten', 6],
   ['Eisen', 3],
@@ -182,9 +184,10 @@ for (const [topic, n] of TOPICS) {
 await p.locator('.tr-search input').fill('Spiegelei');
 await p.locator('.tr-search input').press('Enter');
 await p.waitForTimeout(400);
-const found = p.locator('.tr-shot-links').first();
-ok((await found.count()) === 1 && /Eingebohrter Ball/.test(await found.innerText()), 'search "Spiegelei": the shot first, in "Schläge"');
-await found.locator('.list-item').first().click();
+// one ranked list since 12.12.2026: the guide (Anleitung) first
+const found = p.locator('.tr-hits .list-item').first();
+ok((await found.count()) === 1 && /Anleitung/i.test(await found.innerText()) && /Eingebohrter Ball/.test(await found.innerText()), 'search "Spiegelei": the shot first, as a guide');
+await found.click();
 await p.waitForTimeout(300);
 ok((await p.locator('.topbar h1').innerText()) === 'Eingebohrter Ball (Spiegelei)', 'it opens the shot');
 await back();

@@ -73,19 +73,25 @@ await p.evaluate(() => {
   sessionStorage.setItem('golfos.module', 'training');
 });
 await p.reload();
+// Training opens on "Mein Training" (Sascha 12.12.2026, variant D) – the library is "Wissen"
+await p.locator('.tabbar').first().waitFor({ timeout: 30000 });
+await clean('Mein Training');
+await tab('Wissen');
 await p.locator('.tr-cat').first().waitFor({ timeout: 30000 });
 await clean('Wissen');
-// the topics by area (Sascha 17.11.2026): FÜR DICH on top, then the five areas
-const areas = ['Für dich', 'Kurzes Spiel', 'Langes Spiel', 'Schwung & Ballflug', 'Auf dem Platz', 'Kopf & Körper'];
+// Wissen by the question (12.12.2026): which shot, which lie, what goes wrong – then the topics by area
+const areas = ['Welcher Schlag?', 'Welche Lage?', 'Etwas klappt nicht?', 'Kurzes Spiel', 'Langes Spiel', 'Schwung & Ballflug', 'Auf dem Platz', 'Kopf & Körper', 'Zubehör'];
 const counts = [];
-for (const a of areas) counts.push(await eyebrow(a).count());
-ok(counts.every((n) => n === 1) && (await eyebrow('Themen').count()) === 0, `Wissen: the blocks under eyebrows – FÜR DICH and the five areas (${counts.join(' ')})`);
+for (const a of areas) counts.push(await eyebrow(a.replace('?', '\\?')).count());
+ok(counts.every((n) => n === 1) && (await eyebrow('Themen').count()) === 0 && (await eyebrow('Für dich').count()) === 0, `Wissen: the blocks under eyebrows – Schlag, Lage, Fehler, the five areas, Zubehör (${counts.join(' ')})`);
 // 22 since Grundschwung (P-System) joined Schwung & Ballflug (Sascha 21.11.2026)
 ok((await p.locator('.tr-cat').count()) === 22, `all 22 topics, each in its area (${await p.locator('.tr-cat').count()})`);
 // "Inhalte prüfen" only on a device that opened the review link (#pruefen)
 ok((await p.locator('.tr-review-entry').count()) === 0, 'Wissen: no "Inhalte prüfen" for a player');
 await p.goto(new URL('#pruefen', url).href);
 await p.reload();
+await p.locator('.tabbar').first().waitFor({ timeout: 30000 });
+await tab('Wissen');
 await p.locator('.tr-cat').first().waitFor({ timeout: 30000 });
 ok((await p.locator('.tr-review-entry').count()) === 1 && (await p.evaluate(() => location.hash)) === '', 'the review link #pruefen: "Inhalte prüfen" shows, the link is taken out of the address');
 
@@ -168,10 +174,10 @@ async function setCart0() {
 }
 
 // tr7 – a new own session: the round green "+"
-await tab('Üben');
+await tab('Mein Training');
 await p.waitForTimeout(300);
-ok((await p.getByRole('button', { name: /Eigene Einheit zusammenstellen/ }).count()) === 0 && (await p.getByRole('button', { name: 'Eigene Einheit' }).count()) === 1, 'Üben: no text button – the round "+" "Eigene Einheit" (tr7)');
-await clean('Üben');
+ok((await p.getByRole('button', { name: /Eigene Einheit zusammenstellen/ }).count()) === 0 && (await p.getByRole('button', { name: 'Eigene Einheit' }).count()) === 1, 'Mein Training: no text button – the round "+" "Eigene Einheit" (tr7)');
+await clean('Mein Training');
 await p.getByRole('button', { name: 'Eigene Einheit' }).click();
 await p.waitForTimeout(300);
 // tr5 – the own session
@@ -223,14 +229,16 @@ ok((await sheet.count()) === 0, 'Zurück closes the sheet');
 await back();
 await sheet.getByRole('button', { name: 'Pausieren – später fortsetzen' }).click();
 await p.waitForTimeout(300);
-ok(await p.locator('.list-item').filter({ has: p.locator('.paused-mark') }).first().isVisible(), 'Pausieren: the paused row on "Üben"');
+ok(await p.locator('.list-item').filter({ has: p.locator('.paused-mark') }).first().isVisible(), 'Pausieren: the paused row on "Mein Training"');
 
-// shop – tr9
-await tab('Shop');
+// shop – tr9: Wissen › Zubehör since 12.12.2026
+await tab('Wissen');
+await p.locator('.tr-shop-row').click();
 await p.waitForTimeout(600);
 const sort = p.getByRole('button', { name: 'Preis', exact: true });
 ok((await sort.count()) === 1 && (await sort.locator('svg').count()) === 1, 'Shop: "Preis" with an SVG arrow, not "Preis ↑"');
 await clean('Shop');
+await back();
 // review – o5
 await tab('Wissen');
 await p.locator('.tr-review-entry').click();

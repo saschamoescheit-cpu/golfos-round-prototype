@@ -833,8 +833,8 @@ export const FAQ: FaqTopic[] = [
         q: () => tr('How is Training organised?', 'Wie ist das Training aufgebaut?'),
         a: () =>
           tr(
-            'At the top of "Library": "For you" – what your rounds show you should practise and the drill of the day – and "What is your problem?". Below, the topics by area: short game, long game, swing and ball flight, on the course, mind and body. A topic opens on its shots; the switch at the top ("‹ Shots ›") leads to its drills, the basics and the faults.',
-            'Oben unter „Wissen“: „Für dich“ – was deine Runden dir zum Üben zeigen, und die Übung des Tages – und „Was ist dein Problem?“. Darunter die Themen nach Bereichen: Kurzes Spiel, Langes Spiel, Schwung & Ballflug, Auf dem Platz, Kopf & Körper. Ein Thema öffnet auf seinen Schlägen; der Umschalter oben („‹ Schläge ›“) führt zu seinen Übungen, den Grundlagen und den Fehlern.',
+            'Two tabs for two tasks. "My training" shows what costs you strokes in your signed rounds – tap a weak spot for its drills, how the shot goes and the typical faults –, your session for today, the caddie and the plans. "Library" is for looking things up: "Which shot?" (putting to the stinger), "Which lie?" (slope, rough, divot, trees and wind …) and "Something going wrong?" with the faults; below, every topic by area. The gear is at each drill and under Library › Gear.',
+            'Zwei Reiter für zwei Aufgaben. „Mein Training“ zeigt, was dich in deinen signierten Runden Schläge kostet – ein Tipp auf eine Baustelle zeigt die Übungen dafür, wie der Schlag geht und die typischen Fehler –, deine Einheit für heute, den Caddie und die Pläne. „Wissen“ ist zum Nachschlagen: „Welcher Schlag?“ (vom Putt bis zum Stinger), „Welche Lage?“ (Hang, Rough, Divot, Bäume und Wind …) und „Etwas klappt nicht?“ mit den Fehlern; darunter alle Themen nach Bereichen. Das Zubehör steht bei jeder Übung und unter Wissen › Zubehör.',
           ),
         video: 'training',
       },
@@ -871,8 +871,8 @@ export const FAQ: FaqTopic[] = [
         q: () => tr('Can the caddie put a session together for me?', 'Kann mir der Caddie eine Einheit zusammenstellen?'),
         a: () =>
           tr(
-            'Yes – at the top of "Practise", tell the caddie what you want, by voice or typed: "30 minutes putting, direction". He sets time, topic and focus – you can change them in the rows – and puts drills together that fill the time. Next time for the same wish he takes other drills first, so it stays fun; "New drills" mixes again, "Like last time" brings back the session you did before.',
-            'Ja – oben unter „Üben“ sagst oder schreibst du dem Caddie, was du willst: „30 Minuten Putten, Richtung“. Er stellt Zeit, Thema und Schwerpunkt ein – in den Zeilen kannst du sie ändern – und stellt Übungen zusammen, die die Zeit füllen. Beim nächsten Mal mit demselben Wunsch nimmt er zuerst andere Übungen, damit es Spaß macht; „Neue Übungen“ mischt neu, „Wie letztes Mal“ holt die Einheit vom letzten Mal zurück.',
+            'Yes – under "My training", tell the caddie what you want, by voice or typed: "30 minutes putting, direction". He sets time, topic and focus – you can change them in the rows – and puts drills together that fill the time. Next time for the same wish he takes other drills first, so it stays fun; "New drills" mixes again, "Like last time" brings back the session you did before.',
+            'Ja – unter „Mein Training“ sagst oder schreibst du dem Caddie, was du willst: „30 Minuten Putten, Richtung“. Er stellt Zeit, Thema und Schwerpunkt ein – in den Zeilen kannst du sie ändern – und stellt Übungen zusammen, die die Zeit füllen. Beim nächsten Mal mit demselben Wunsch nimmt er zuerst andere Übungen, damit es Spaß macht; „Neue Übungen“ mischt neu, „Wie letztes Mal“ holt die Einheit vom letzten Mal zurück.',
           ),
         video: 'training',
       },
@@ -889,8 +889,8 @@ export const FAQ: FaqTopic[] = [
         q: () => tr('Is there a plan I can follow?', 'Gibt es einen Plan, dem ich folgen kann?'),
         a: () =>
           tr(
-            'Yes – at the top of "Practise", "For you": a plan from your rounds (it takes what cost you most strokes) and plans for your weak spots and your handicap; below, the ready-made plans by the same areas as in "Library". "Weekly plan" at the top switches to the goal and weekly plans; the green "+" builds your own session from the drills you choose. "Start session" leads you from drill to drill; a paused session waits on the start page.',
-            'Ja – oben unter „Üben“, „Für dich“: ein Plan aus deinen Runden (er nimmt, was dich die meisten Schläge kostet) und Pläne für deine Schwächen und dein Handicap; darunter die fertigen Pläne nach denselben Bereichen wie im „Wissen“. „Wochenplan“ oben schaltet auf die Ziel- und Wochenpläne; das grüne „+“ baut deine eigene Einheit aus Übungen, die du wählst. „Einheit starten“ führt dich von Übung zu Übung; eine pausierte Einheit wartet auf der Startseite.',
+            'Yes – under "My training": "Your session for today", a plan from your rounds (it takes what cost you most strokes), and further down "Plans for you" for your weak spots and your handicap; below, the ready-made plans by area. "Weekly plan" at the top switches to the goal and weekly plans; the green "+" builds your own session from the drills you choose. "Start session" leads you from drill to drill; a paused session waits on the start page.',
+            'Ja – unter „Mein Training“: „Deine Einheit für heute“, ein Plan aus deinen Runden (er nimmt, was dich die meisten Schläge kostet), und weiter unten „Pläne für dich“ für deine Schwächen und dein Handicap; darunter die fertigen Pläne nach Bereichen. „Wochenplan“ oben schaltet auf die Ziel- und Wochenpläne; das grüne „+“ baut deine eigene Einheit aus Übungen, die du wählst. „Einheit starten“ führt dich von Übung zu Übung; eine pausierte Einheit wartet auf der Startseite.',
           ),
         video: 'training',
       },
@@ -904,11 +904,11 @@ export const FAQ: FaqTopic[] = [
         video: 'training',
       },
       {
-        q: () => tr('How do I find a drill quickly?', 'Wie finde ich schnell eine Übung?'),
+        q: () => tr('How do I find something quickly?', 'Wie finde ich schnell etwas?'),
         a: () =>
           tr(
-            'With the search field at the top of "Library": it finds drills, shots, faults and gear – also in the language of your phone.',
-            'Mit dem Suchfeld oben in „Wissen“: Es findet Übungen, Schläge, Fehler und Zubehör – auch in der Sprache deines Handys.',
+            'With the search field at the top of "Library": one list, the best first – guides, drills, faults, topics and gear, also in the language of your phone. It forgives a typo ("slise") and understands goals ("driver longer", "low shot"); the chips above the list show one kind only, for drills also by place.',
+            'Mit dem Suchfeld oben in „Wissen“: eine Liste, das Beste zuerst – Anleitungen, Übungen, Fehler, Themen und Zubehör, auch in der Sprache deines Handys. Sie verzeiht Tippfehler („Slise“) und versteht Ziele („Driver länger“, „flacher Schlag“); die Chips über der Liste zeigen nur eine Art, bei Übungen auch nach Ort.',
           ),
         video: 'training',
       },
